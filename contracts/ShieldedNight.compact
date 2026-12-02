@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+
+pragma language_version >= 0.25;
+
+import CompactStandardLibrary;
+import "./lib/Destinations" prefix Destinations_;
+import "./lib/domains/ShieldedNight" prefix Domains_;
+
+// Shielded NIGHT (sNIGHT): a permissionless one-to-one wrapper. shield() takes
+// native (unshielded) NIGHT and mints the same amount of shielded coins of
+// this contract's own color; unshield() takes such a coin back and pays the
+// same amount of NIGHT to an unshielded user address. unshieldToContract()
+// does the same for a contract payee, which must receive the NIGHT in the
+// same call tree (a composed receive, for example a share vault's
+// depositShielded). There is no admin, no initialize and no upgrade path:
+// verifier keys are fixed at deployment.
+//
+// The contract keeps no ledger state (iteration 3): the shielded supply is
+// the contract's native NIGHT balance, which the ledger keeps. A returned coin
+// proves its value was minted here, so no circuit reads or writes a cell and
+// no wrapper operation can invalidate another one.
+//
+// No lifecycle event (redeploy of 22 November 2026): the amount and the payee
+// are public in each call's unshielded effects.
+
+/// The coin color: derived at call time, never stored.
+circuit coinColor(): Bytes<32> {
+  return tokenType(Domains_shieldedNightCoin(), kernel.self());
+}
+
+/// Wrap `amount` native NIGHT into one shielded coin. The nonce must be fresh
+/// randomness: a predictable nonce would let an observer test candidate
+/// recipient keys against the coin commitment.
+export circuit shield(amount: Uint<64>, recipient: ZswapCoinPublicKey, nonce: Bytes<32>): ShieldedCoinInfo {
+  const wrapped = disclose(amount);
+  assert(wrapped > 0, "amount must be positive");
+  assert(disclose(recipient != default<ZswapCoinPublicKey>), "recipient cannot be zero");
+  assert(disclose(nonce != default<Bytes<32>>), "nonce cannot be zero");
+  receiveUnshielded(nativeToken(), wrapped as Uint<128>);
+  const coin = mintShieldedToken(
+    Domains_shieldedNightCoin(),
+    wrapped,
+    disclose(nonce),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient))
+  );
+  return coin;
+}
+
+/// Unwrap a whole sNIGHT coin into the same amount of native NIGHT.
+export circuit unshield(coin: ShieldedCoinInfo, recipient: Either<ContractAddress, UserAddress>): [] {
+  const returned = disclose(coin);
+  assert(returned.color == coinColor(), "wrong coin color");
+  assert(returned.value > 0, "amount must be positive");
+  const payee = Destinations_userDestination(recipient);
+  receiveShielded(returned);
+  sendUnshielded(nativeToken(), returned.value, right<ContractAddress, UserAddress>(payee));
+}
+
+/// Unwrap a whole sNIGHT coin into the same amount of native NIGHT paid to a
+/// contract. The payee must receive it in the same call tree; a payee with no
+/// circuit to spend native NIGHT keeps it forever, at the holder's own risk.
+/// The plain unshield above is unchanged and pays user addresses only.
+export circuit unshieldToContract(coin: ShieldedCoinInfo, payee: ContractAddress): [] {
+  const returned = disclose(coin);
+  assert(returned.color == coinColor(), "wrong coin color");
+  assert(returned.value > 0, "amount must be positive");
+  const target = disclose(payee);
+  assert(target != default<ContractAddress>, "payee cannot be zero");
+  assert(target != kernel.self(), "payee cannot be the wrapper");
+  receiveShielded(returned);
+  sendUnshielded(nativeToken(), returned.value, left<ContractAddress, UserAddress>(target));
+}

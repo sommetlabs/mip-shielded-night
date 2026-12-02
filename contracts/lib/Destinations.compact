@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+// Public Midnight payout destinations: canonical Either encodings and the
+// user-address-only rule. Pure; owns no ledger state.
+pragma language_version >= 0.25;
+
+module Destinations {
+  import CompactStandardLibrary;
+  import "./Utils" prefix Utils_;
+
+  /// Canonicalize a public Midnight destination and accept only the user branch.
+  /// Paying a contract needs a composed receive in the same transaction.
+  export circuit userDestination(destination: Either<ContractAddress, UserAddress>): UserAddress {
+    const canonical = Utils_canonicalize<ContractAddress, UserAddress>(destination);
+    assert(disclose(!canonical.is_left), "contract recipients are not supported");
+    assert(disclose(canonical.right != default<UserAddress>), "recipient cannot be zero");
+    return disclose(canonical.right);
+  }
+
+  /// Zero the inactive branch of a public recipient before it is hashed, stored
+  /// or used as a key; both branches stay admissible.
+  export pure circuit canonicalRecipient(recipient: Either<ContractAddress, UserAddress>)
+    : Either<ContractAddress, UserAddress> {
+    return Utils_canonicalize<ContractAddress, UserAddress>(recipient);
+  }
+}

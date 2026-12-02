@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: MIT
+// Versioned shielded NIGHT wrapper wire identifiers.
+pragma language_version >= 0.25;
+
+module ShieldedNight {
+  import CompactStandardLibrary;
+
+  /// Shielded NIGHT coin domain: the coin color is tokenType(domain, wrapper).
+  export pure circuit shieldedNightCoin(): Bytes<32> {
+    return pad(32, "ShieldedNight:coin:v1");
+  }
+}

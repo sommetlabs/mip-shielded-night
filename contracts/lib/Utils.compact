@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+// Small shared helpers missing from the compiler-compatible OpenZeppelin snapshot.
+
+pragma language_version >= 0.25;
+
+module Utils {
+  import CompactStandardLibrary;
+
+  /// Zero the inactive branch before an Either is hashed, stored, or used as a
+  /// Map key. This prevents two encodings of the same logical address.
+  export pure circuit canonicalize<T1, T2>(value: Either<T1, T2>): Either<T1, T2> {
+    return value.is_left
+      ? Either<T1, T2> {
+          is_left: true,
+          left: value.left,
+          right: default<T2>,
+        }
+      : Either<T1, T2> {
+          is_left: false,
+          left: default<T1>,
+          right: value.right,
+        };
+  }
+
+  /// Reverse one 32-byte word. Compact's secp256k1 scalar/base casts use the
+  /// opposite byte order from wallet and EVM encodings, so keep the conversion
+  /// in one audited helper rather than duplicating index-heavy implementations.
+  export pure circuit reverse32(value: Bytes<32>): Bytes<32> {
+    const bytes = value as Vector<32, Uint<8>>;
+    return Bytes[
+      bytes[31], bytes[30], bytes[29], bytes[28], bytes[27], bytes[26], bytes[25], bytes[24],
+      bytes[23], bytes[22], bytes[21], bytes[20], bytes[19], bytes[18], bytes[17], bytes[16],
+      bytes[15], bytes[14], bytes[13], bytes[12], bytes[11], bytes[10], bytes[9], bytes[8],
+      bytes[7], bytes[6], bytes[5], bytes[4], bytes[3], bytes[2], bytes[1], bytes[0]
+    ];
+  }
+
+  /// Maximum value representable by Uint<128>.
+  export pure circuit uint128Max(): Uint<128> {
+    return 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF;
+  }
+
+  /// Maximum value representable by Uint<64>.
+  export pure circuit uint64Max(): Uint<64> {
+    return 0xFFFFFFFFFFFFFFFF;
+  }
+}
